@@ -1,19 +1,14 @@
-name: CI/CD Pipeline - Python App via Tailscale
+name: CI/CD Pipeline - Build & Push to GHCR
 
-# Se activa automáticamente al hacer push a la rama main
 on:
   push:
     branches: ["main"]
 
-# Permisos para publicar la imagen en GitHub Container Registry (GHCR)
 permissions:
   contents: read
   packages: write
 
 jobs:
-  # ------------------------------------------------------------------
-  # JOB 1: CONSTRUIR LA IMAGEN Y SUBIRLA A GHCR
-  # ------------------------------------------------------------------
   build-and-push:
     runs-on: ubuntu-latest
     steps:
@@ -43,50 +38,3 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-  # ------------------------------------------------------------------
-  # JOB 2: CONECTAR A TU PC VÍA TAILSCALE Y DESPLEGAR
-  # ------------------------------------------------------------------
-  deploy:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    steps:
-      # ⚠️ PASO AGREGADO: Descarga los archivos del repo en la máquina virtual de deploy
-      - name: Checkout del código
-        uses: actions/checkout@v4
-
-      - name: Conectar a la VPN de Tailscale
-        uses: tailscale/github-action@v2
-        with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-
-      - name: Crear directorio en el servidor
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: mkdir -p /opt/apps/peaky-puller
-
-      - name: Copiar docker-compose.yml al servidor
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: "docker-compose.yml"
-          target: /opt/apps/peaky-puller
-          strip_components: 0
-
-      - name: Ejecutar despliegue vía SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            cd /opt/apps/peaky-puller
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose pull
-            docker compose up -d
-            docker image prune -f
